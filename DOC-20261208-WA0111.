@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d4aff">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#161823;--mut:#6b7280;--pri:#6d4aff;--ln:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1117;--card:#181b24;--tx:#f1f2f6;--mut:#9aa1b2;--ln:#2a2f3c}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding-top:env(safe-area-inset-top,0)}
+header{padding:12px 14px;background:var(--card);border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center}
+header b{color:var(--pri);font-size:19px}
+main{flex:1;overflow-y:auto}
+nav{display:flex;background:var(--card);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:10px 0;font-size:13px}nav button.on{color:var(--pri);font-weight:700}
+.card{background:var(--card);margin:8px;border-radius:14px;padding:12px;border:1px solid var(--ln)}
+input,textarea,select{width:100%;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:10px;padding:10px;font:inherit;margin:4px 0}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:20px;padding:8px 16px;font-weight:600;cursor:pointer}
+.btn.o{background:none;color:var(--pri);border:1px solid var(--pri)}
+.mut{color:var(--mut);font-size:13px}.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.c{padding:12px 14px;border-bottom:1px solid var(--ln);background:var(--card);cursor:pointer}
+#msgs{display:flex;flex-direction:column;gap:6px;padding:10px;overflow-y:auto;flex:1}
+.m{max-width:78%;padding:8px 12px;border-radius:16px;background:var(--card);border:1px solid var(--ln);align-self:flex-start;word-wrap:break-word}
+.m.me{background:var(--pri);color:#fff;align-self:flex-end;border:0}
+#err{color:#e11d48;font-size:13px;min-height:18px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><b>Social App</b><button class="btn o hide" id="out" onclick="logout()">Logout</button></header>
+
+<main id="auth" class="card" style="margin-top:30px">
+  <h3 id="at">Login</h3>
+  <input id="nm" class="hide" placeholder="Your name">
+  <input id="em" type="email" placeholder="Email">
+  <input id="pw" type="password" placeholder="Password (min 6)">
+  <div id="err"></div>
+  <button class="btn" onclick="doAuth()" id="ab">Login</button>
+  <p class="mut" onclick="swap()" id="sw" style="cursor:pointer">New here? Create account</p>
+</main>
+
+<main id="app" class="hide">
+  <section id="feed"></section><section id="chats" class="hide"></section><section id="me" class="hide"></section>
+</main>
+<div id="conv" class="hide" style="flex:1;flex-direction:column;overflow:hidden;min-height:0">
+  <div class="row card" style="margin:0;border-radius:0"><button class="btn o" onclick="closeConv()">←</button><b id="ct"></b><span></span></div>
+  <div id="msgs"></div>
+  <div class="row card" style="margin:0;border-radius:0"><input id="mi" placeholder="Message" onkeydown="if(event.key==='Enter')sendMsg()"><button class="btn" onclick="sendMsg()">Send</button></div>
+</div>
+<nav id="nav" class="hide">
+  <button class="on" onclick="tab('feed')">🏠 Feed</button>
+  <button onclick="tab('chats')">💬 Chats</button>
+  <button onclick="tab('me')">👤 Me</button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL='https://zlibivdvbrnmuplatzbg.supabase.co';
+const SUPABASE_KEY='sb_publishable_8LeNJxk7Nb0lQZo2brsGOA_3Uyj7ssu';
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me=null,signup=false,cur=null,chan=null;
+
+/* ---------- AUTH ---------- */
+function swap(){signup=!signup;$('#at').textContent=signup?'Create account':'Login';$('#ab').textContent=signup?'Sign up':'Login';
+ $('#nm').classList.toggle('hide',!signup);$('#sw').textContent=signup?'Already have an account? Login':'New here? Create account';$('#err').textContent=''}
+async function doAuth(){
+ const email=$('#em').value.trim(),password=$('#pw').value;$('#err').textContent='Please wait…';
+ const r=signup?await db.auth.signUp({email,password,options:{data:{name:$('#nm').value.trim()||'New user'}}}):await db.auth.signInWithPassword({email,password});
+ if(r.error){$('#err').textContent=r.error.message;return}
+ if(signup&&!r.data.session){$('#err').textContent='Account created. Check your email to confirm, then login.';return}
+ start(r.data.session.user)}
+async function logout(){await db.auth.signOut();location.reload()}
+async function start(u){me=u;$('#auth').classList.add('hide');$('#app').classList.remove('hide');$('#nav').classList.remove('hide');$('#out').classList.remove('hide');loadFeed();}
+db.auth.getSession().then(({data})=>{if(data.session)start(data.session.user)});
+
+/* ---------- TABS ---------- */
+function tab(t){['feed','chats','me'].forEach(x=>$('#'+x).classList.toggle('hide',x!==t));
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',['feed','chats','me'][i]===t));
+ if(t==='feed')loadFeed();if(t==='chats')loadChats();if(t==='me')loadMe()}
+
+/* ---------- FEED ---------- */
+async function loadFeed(){
+ const {data,error}=await db.from('posts').select('id,body,audience,created_at,author_id,profiles!posts_author_id_fkey(display_name,username),likes(user_id)').order('created_at',{ascending:false}).limit(50);
+ let h=`<div class="card"><textarea id="np" rows="2" maxlength="500" placeholder="What's on your mind?"></textarea>
+ <div class="row"><select id="aud" style="width:auto"><option value="public">🌐 Public</option><option value="followers">👥 Followers</option><option value="close_friends">⭐ Close friends</option></select><button class="btn" onclick="addPost()">Post</button></div></div>`;
+ if(error)h+=`<div class="card" id="err">${esc(error.message)}</div>`;
+ (data||[]).forEach(p=>{const liked=p.likes.some(l=>l.user_id===me.id);
+  h+=`<div class="card"><b>${esc(p.profiles?.display_name)}</b> <span class="mut">@${esc(p.profiles?.username)} · ${new Date(p.created_at).toLocaleString()}</span>
+  <p>${esc(p.body)}</p><div class="row"><button class="btn o" onclick="like('${p.id}',${liked})">${liked?'❤️':'🤍'} ${p.likes.length}</button>${p.author_id===me.id?`<button class="btn o" onclick="delPost('${p.id}')">Delete</button>`:''}</div></div>`});
+ if(!data?.length)h+='<p class="mut" style="text-align:center">No posts yet. Write the first one!</p>';
+ $('#feed').innerHTML=h}
+async function addPost(){const body=$('#np').value.trim();if(!body)return;
+ const {error}=await db.from('posts').insert({author_id:me.id,body,audience:$('#aud').value,kind:'post'});if(error)alert(error.message);loadFeed()}
+async function like(id,liked){liked?await db.from('likes').delete().match({post_id:id,user_id:me.id}):await db.from('likes').insert({post_id:id,user_id:me.id});loadFeed()}
+async function delPost(id){if(confirm('Delete this post?')){await db.from('posts').delete().eq('id',id);loadFeed()}}
+
+/* ---------- CHATS ---------- */
+async function loadChats(){
+ let h=`<div class="card"><b>New chat</b><input id="uname" placeholder="Their username (e.g. user_ab12cd34ef)"><button class="btn" onclick="newChat()">Start chat</button><div id="err"></div></div>`;
+ const {data:mine}=await db.from('conversation_members').select('conversation_id').eq('user_id',me.id);
+ const ids=(mine||[]).map(x=>x.conversation_id);
+ if(ids.length){const {data:mem}=await db.from('conversation_members').select('conversation_id,user_id,profiles!conversation_members_user_id_fkey(display_name)').in('conversation_id',ids);
+  ids.forEach(id=>{const others=(mem||[]).filter(m=>m.conversation_id===id&&m.user_id!==me.id).map(m=>m.profiles?.display_name);
+   const title=others.join(', ')||'Just me';h+=`<div class="c" data-id="${id}" data-t="${esc(title)}" onclick="openConv(this.dataset.id,this.dataset.t)"><b>${esc(title)}</b></div>`})}
+ else h+='<p class="mut" style="text-align:center">No chats yet.</p>';
+ $('#chats').innerHTML=h}
+async function newChat(){
+ const u=$('#uname').value.trim().toLowerCase();if(!u)return;
+ const {data:p}=await db.from('profiles').select('id').eq('username',u).maybeSingle();
+ if(!p){$('#err').textContent='User not found';return}
+ const id=crypto.randomUUID();
+ let r=await db.from('conversations').insert({id,kind:'direct',created_by:me.id});if(r.error){$('#err').textContent=r.error.message;return}
+ r=await db.from('conversation_members').insert({conversation_id:id,user_id:me.id});if(r.error){$('#err').textContent=r.error.message;return}
+ if(p.id!==me.id){r=await db.from('conversation_members').insert({conversation_id:id,user_id:p.id});if(r.error){$('#err').textContent=r.error.message;return}}
+ loadChats()}
+async function openConv(id,title){cur=id;$('#ct').textContent=title;$('#app').classList.add('hide');$('#nav').classList.add('hide');$('#conv').classList.remove('hide');$('#conv').style.display='flex';
+ await drawMsgs();if(chan)db.removeChannel(chan);
+ chan=db.channel('m-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+id},()=>drawMsgs()).subscribe()}
+function closeConv(){if(chan)db.removeChannel(chan);chan=null;$('#conv').style.display='none';$('#app').classList.remove('hide');$('#nav').classList.remove('hide');loadChats()}
+async function drawMsgs(){const {data}=await db.from('messages').select('id,body,sender_id,created_at').eq('conversation_id',cur).order('created_at');
+ $('#msgs').innerHTML=(data||[]).map(m=>`<div class="m ${m.sender_id===me.id?'me':''}">${esc(m.body)}</div>`).join('');$('#msgs').scrollTop=9e9}
+async function sendMsg(){const body=$('#mi').value.trim();if(!body)return;$('#mi').value='';
+ const {error}=await db.from('messages').insert({conversation_id:cur,sender_id:me.id,body});if(error)alert(error.message);drawMsgs()}
+
+/* ---------- PROFILE ---------- */
+async function loadMe(){const {data:p}=await db.from('profiles').select('*').eq('id',me.id).single();
+ $('#me').innerHTML=`<div class="card"><h3>My profile</h3><label class="mut">Name</label><input id="pn" value="${esc(p.display_name)}">
+ <label class="mut">Username (letters, numbers, _ .)</label><input id="pu" value="${esc(p.username)}">
+ <label class="mut">Bio</label><textarea id="pb" rows="2">${esc(p.bio)}</textarea><div id="err"></div><button class="btn" onclick="saveMe()">Save</button></div>`}
+async function saveMe(){const {error}=await db.from('profiles').update({display_name:$('#pn').value.trim(),username:$('#pu').value.trim().toLowerCase(),bio:$('#pb').value.trim()}).eq('id',me.id);
+ $('#err').textContent=error?error.message:'Saved ✓'}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Social App</title>
+<title>Mehfil Space</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6d4aff">
 <link rel="manifest" href="manifest.json">
@@ -33,9 +33,10 @@ input,textarea,select{width:100%;border:1px solid var(--ln);background:var(--bg)
 </style>
 </head>
 <body>
-<header><b>Social App</b><button class="btn o hide" id="out" onclick="logout()">Logout</button></header>
+<header><b><img class="logo" src="icon-192.png" alt="" width="26" height="26" style="border-radius:7px;vertical-align:middle;margin-right:8px">Mehfil Space</b><button class="btn o hide" id="out" onclick="logout()">Logout</button></header>
 
 <main id="auth" class="card" style="margin-top:30px">
+  <div style="text-align:center"><img src="icon-192.png" alt="" width="72" height="72" style="border-radius:18px"><h2 style="margin:8px 0 0;color:var(--pri)">Mehfil Space</h2><p class="mut" style="margin:2px 0 10px">Feed · Reels · Chat · Jobs, all in one place</p></div>
   <h3 id="at">Login</h3>
   <input id="nm" class="hide" placeholder="Your name">
   <input id="em" type="email" placeholder="Email">
@@ -43,6 +44,7 @@ input,textarea,select{width:100%;border:1px solid var(--ln);background:var(--bg)
   <div id="err"></div>
   <button class="btn" onclick="doAuth()" id="ab">Login</button>
   <p class="mut" onclick="swap()" id="sw" style="cursor:pointer">New here? Create account</p>
+  <p class="mut">By signing up you agree to our <a href="terms.html" target="_blank">Terms</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>
 </main>
 
 <main id="app" class="hide">
@@ -105,7 +107,7 @@ async function loadFeed(){
  (data||[]).forEach(p=>{const liked=p.likes.some(l=>l.user_id===me.id);
   h+=`<div class="card"><b>${esc(p.profiles?.display_name)}</b> <span class="mut">@${esc(p.profiles?.username)} · ${new Date(p.created_at).toLocaleString()}</span>
   ${p.body?`<p>${esc(p.body)}</p>`:''}${p.media_url?`<img src="${esc(p.media_url)}" loading="lazy" style="width:100%;border-radius:10px;margin:6px 0">`:''}
-  <div class="row"><button class="btn o" onclick="like('${p.id}',${liked})">${liked?'❤️':'🤍'} ${p.likes.length}</button>${p.author_id===me.id?`<button class="btn o" onclick="delPost('${p.id}')">Delete</button>`:''}</div></div>`});
+  <div class="row"><button class="btn o" onclick="like('${p.id}',${liked})">${liked?'❤️':'🤍'} ${p.likes.length}</button>${p.author_id===me.id?`<button class="btn o" onclick="delPost('${p.id}')">Delete</button>`:`<span><button class="btn o" onclick="report('post','${p.id}')">🚩</button> <button class="btn o" onclick="blockUser('${p.author_id}')">🚫</button></span>`}</div></div>`});
  if(!data?.length)h+='<p class="mut" style="text-align:center">No posts yet.</p>';
  $('#feed').innerHTML=h}
 async function addPost(){const body=$('#np').value.trim(),f=$('#pf').files[0];if(!body&&!f)return;
@@ -163,6 +165,7 @@ async function sendMsg(){const body=$('#mi').value.trim();if(!body)return;$('#mi
 /* ---------- PROFILE + FOLLOW ---------- */
 async function loadMe(){
  const {data:p}=await db.from('profiles').select('*').eq('id',me.id).single();
+ const {data:bl}=await db.from('blocks').select('blocked_id,profiles!blocks_blocked_id_fkey(display_name,username)').eq('blocker_id',me.id);
  const {count:fc}=await db.from('follows').select('*',{count:'exact',head:true}).eq('following_id',me.id);
  const {data:fg}=await db.from('follows').select('following_id,close_friend,profiles!follows_following_id_fkey(display_name,username)').eq('follower_id',me.id);
  $('#me').innerHTML=`<div class="card"><h3>My profile</h3><p class="mut">👥 ${fc||0} followers · ${(fg||[]).length} following</p>
@@ -170,7 +173,9 @@ async function loadMe(){
  <label class="mut">Username (letters, numbers, _ .)</label><input id="pu" value="${esc(p.username)}">
  <label class="mut">Bio</label><textarea id="pb" rows="2">${esc(p.bio)}</textarea><div id="err"></div><button class="btn" onclick="saveMe()">Save</button></div>
  <div class="card"><b>Find people</b><input id="fu" placeholder="Username"><button class="btn" onclick="findUser()">Search</button><div id="fr" style="margin-top:8px"></div></div>
- <div class="card"><b>Following</b><p class="mut">⭐ = can see your Close friends posts</p>${(fg||[]).map(f=>`<div class="row" style="padding:6px 0"><span>${esc(f.profiles?.display_name)} <span class="mut">@${esc(f.profiles?.username)}</span></span><span><button class="btn o" onclick="closeFriend('${f.following_id}',${!f.close_friend})">${f.close_friend?'⭐':'☆'}</button> <button class="btn o" onclick="unfollow('${f.following_id}')">Unfollow</button></span></div>`).join('')||'<p class="mut">Not following anyone yet.</p>'}</div>`}
+ <div class="card"><b>Following</b><p class="mut">⭐ = can see your Close friends posts</p>${(fg||[]).map(f=>`<div class="row" style="padding:6px 0"><span>${esc(f.profiles?.display_name)} <span class="mut">@${esc(f.profiles?.username)}</span></span><span><button class="btn o" onclick="closeFriend('${f.following_id}',${!f.close_friend})">${f.close_friend?'⭐':'☆'}</button> <button class="btn o" onclick="unfollow('${f.following_id}')">Unfollow</button></span></div>`).join('')||'<p class="mut">Not following anyone yet.</p>'}</div>
+ <div class="card"><b>🚫 Blocked</b>${(bl||[]).map(b=>`<div class="row" style="padding:6px 0"><span>${esc(b.profiles?.display_name)} <span class="mut">@${esc(b.profiles?.username)}</span></span><button class="btn o" onclick="unblock('${b.blocked_id}')">Unblock</button></div>`).join('')||'<p class="mut">No blocked users.</p>'}</div>
+ <div class="card"><a href="privacy.html" target="_blank">Privacy Policy</a> · <a href="terms.html" target="_blank">Terms</a><p class="mut">Report problems with 🚩 on any post, reel or job.</p><button class="btn o" onclick="delAccount()">Delete my account</button></div>`}
 async function saveMe(){const {error}=await db.from('profiles').update({display_name:$('#pn').value.trim(),username:$('#pu').value.trim().toLowerCase(),bio:$('#pb').value.trim()}).eq('id',me.id);
  $('#err').textContent=error?error.message:'Saved ✓'}
 async function findUser(){const u=$('#fu').value.trim().toLowerCase();if(!u)return;
@@ -189,7 +194,7 @@ async function loadReels(){
  (data||[]).forEach(r=>{const liked=r.reel_likes.some(l=>l.user_id===me.id);
   h+=`<div class="card"><video src="${esc(r.video_url)}" controls muted loop playsinline preload="metadata" style="width:100%;max-height:70vh;border-radius:10px;background:#000"></video>
   <b>${esc(r.profiles?.display_name)}</b> <span class="mut">@${esc(r.profiles?.username)}</span><p>${esc(r.caption)}</p>
-  <div class="row"><button class="btn o" onclick="likeReel('${r.id}',${liked})">${liked?'❤️':'🤍'} ${r.reel_likes.length}</button>${r.author_id===me.id?`<button class="btn o" onclick="delReel('${r.id}')">Delete</button>`:''}</div></div>`});
+  <div class="row"><button class="btn o" onclick="likeReel('${r.id}',${liked})">${liked?'❤️':'🤍'} ${r.reel_likes.length}</button>${r.author_id===me.id?`<button class="btn o" onclick="delReel('${r.id}')">Delete</button>`:`<span><button class="btn o" onclick="report('reel','${r.id}')">🚩</button> <button class="btn o" onclick="blockUser('${r.author_id}')">🚫</button></span>`}</div></div>`});
  if(!data?.length)h+='<p class="mut" style="text-align:center">No reels yet. Upload the first one!</p>';
  $('#reels').innerHTML=h;document.querySelectorAll('#reels video').forEach(v=>io.observe(v))}
 async function addReel(){const f=$('#rf').files[0];if(!f){$('#rerr').textContent='Choose a video first';return}
@@ -211,7 +216,7 @@ async function loadWork(){
  (data||[]).forEach(j=>{const mine=j.poster_id===me.id,applied=j.job_applications.some(a=>a.applicant_id===me.id);
   h+=`<div class="card"><b>${esc(j.title)}</b><div class="mut">${esc(j.company)} · ${esc(j.location)} · by ${esc(j.profiles?.display_name)}</div><p>${esc(j.description)}</p>
   ${mine?`<div class="mut">📩 ${j.job_applications.length} application(s)</div>${j.job_applications.map(a=>`<div class="c" style="margin-top:6px"><b>${esc(a.profiles?.display_name)}</b> <span class="mut">@${esc(a.profiles?.username)}</span><div>${esc(a.message)}</div></div>`).join('')}<button class="btn o" onclick="delJob('${j.id}')" style="margin-top:8px">Delete job</button>`
-  :applied?`<span class="mut">✓ Applied</span>`:`<button class="btn" onclick="applyJob('${j.id}')">Easy apply</button>`}</div>`});
+  :applied?`<span class="mut">✓ Applied</span>`:`<button class="btn" onclick="applyJob('${j.id}')">Easy apply</button>`} ${mine?'':`<button class="btn o" onclick="report('job','${j.id}')" style="margin-top:8px">🚩 Report</button>`}</div>`});
  if(!data?.length)h+='<p class="mut" style="text-align:center">No jobs yet.</p>';
  $('#work').innerHTML=h}
 async function addJob(){const title=$('#jt').value.trim();if(title.length<3){$('#jerr').textContent='Enter a job title';return}
@@ -221,6 +226,17 @@ async function applyJob(id){const m=prompt('Short message to the employer (optio
  const {error}=await db.from('job_applications').insert({job_id:id,applicant_id:me.id,message:m.trim()||null});if(error)alert(error.message);loadWork()}
 async function delJob(id){if(confirm('Delete this job?')){await db.from('jobs').delete().eq('id',id);loadWork()}}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- SAFETY ---------- */
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;z-index:99';document.body.appendChild(d);setTimeout(()=>d.remove(),2000)}
+async function report(type,id){const r=prompt('Why are you reporting this?\n1 = Spam\n2 = Abuse or hate\n3 = Nudity or violence\n4 = Scam or fake\n5 = Other\n(type a number)');if(!r)return;
+ const R={1:'spam',2:'abuse',3:'nudity_violence',4:'scam',5:'other'};
+ const {error}=await db.from('reports').insert({reporter_id:me.id,target_type:type,target_id:id,reason:R[r.trim()]||'other'});toast(error?error.message:'Reported. Thank you.')}
+async function blockUser(id){if(!confirm("Block this user? You will no longer see each other's posts, reels or messages."))return;
+ const {error}=await db.from('blocks').insert({blocker_id:me.id,blocked_id:id});if(error&&error.code!=='23505'){alert(error.message);return}loadFeed();loadReels()}
+async function unblock(id){await db.from('blocks').delete().match({blocker_id:me.id,blocked_id:id});loadMe()}
+async function delAccount(){if(prompt('This permanently deletes your account and data. Type DELETE to confirm')!=='DELETE')return;
+ const {error}=await db.rpc('delete_my_account');if(error){alert(error.message);return}await db.auth.signOut();location.reload()}
 </script>
 </body>
 </html>
